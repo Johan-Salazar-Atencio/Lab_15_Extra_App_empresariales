@@ -1,8 +1,8 @@
 """TU catálogo (tarea 1). Hoy todo está cerrado: ni siquiera se puede leer sin identificarse."""
 from decimal import Decimal, InvalidOperation
 
+from django.db.models import Q
 from rest_framework import permissions, status
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -11,23 +11,29 @@ from shop.serializers import product_dict
 
 
 class IsStaffOrReadOnly(permissions.BasePermission):
-    """TODO 1a: leer (métodos seguros) lo puede hacer cualquiera; crear, cambiar o borrar,
-    solo un usuario autenticado con is_staff. Cuidado con request.user cuando no hay sesión."""
+    """Anyone can read (safe methods); only an authenticated staff user can create, change or delete."""
 
     def has_permission(self, request, view):
-        raise NotImplementedError("TODO 1a: IsStaffOrReadOnly")
+        if request.method in permissions.SAFE_METHODS:
+            return True
+        # An anonymous request has an AnonymousUser: is_authenticated is False and is_staff is False.
+        return bool(request.user and request.user.is_authenticated and request.user.is_staff)
 
 
 def search_products(q):
-    """TODO 1b: productos a la VENTA (is_active) cuyo nombre o descripción contiene `q`
-    (sin distinguir mayúsculas). Si `q` viene vacío, todos los activos, ordenados por id.
-    Usa el ORM (filter, Q): nada de armar SQL con texto."""
-    raise NotImplementedError("TODO 1b: search_products")
+    """Active products whose name or description contains `q` (case-insensitive), ordered by id.
+
+    The ORM parametrizes the value, so a quote or an injection attempt is just text to look for.
+    """
+    products = Product.objects.filter(is_active=True)
+    q = (q or "").strip()
+    if q:
+        products = products.filter(Q(name__icontains=q) | Q(description__icontains=q))
+    return products.order_by("id")
 
 
 class ProductListCreateView(APIView):
-    # TODO 1a: cambia esto por el permiso que escribiste arriba (en vez de cerrar todo).
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsStaffOrReadOnly]
 
     def get(self, request):
         return Response([product_dict(p) for p in search_products(request.query_params.get("q", ""))])
