@@ -2,6 +2,7 @@
 from decimal import Decimal
 
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 from rest_framework import permissions, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -67,4 +68,6 @@ class OrderDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
-        raise NotImplementedError("TODO 3: el pedido solo lo ve su dueño")
+        # Filter by owner in the same query: someone else's order looks exactly like a missing one (404).
+        order = get_object_or_404(Order.objects.prefetch_related("items"), pk=pk, owner=request.user)
+        return Response(order_dict(order))
